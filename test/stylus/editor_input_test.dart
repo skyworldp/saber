@@ -19,6 +19,7 @@ void main() {
     stows.lastTool.value = .fountainPen;
     stows.autoStraightenLines.value = false;
     stows.editorFingerDrawing.value = true;
+    stows.hideFingerDrawingToggle.value = true;
     stows.autoDisableFingerDrawingWhenStylusDetected.value = true;
     stows.hardPressErase.value = true;
     await tester.pumpWidget(MaterialApp(home: Editor(path: '/tablet')));

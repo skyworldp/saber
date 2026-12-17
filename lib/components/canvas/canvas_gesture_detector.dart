@@ -422,8 +422,8 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
       );
       if (!widget.isDrawGesture(start)) return;
       _penPointer = event.pointer;
-      if (stows.autoDisableFingerDrawingWhenStylusDetected.value &&
-          !stows.hideFingerDrawingToggle.value) {
+      // On macOS the setting remains available even with the toolbar toggle hidden.
+      if (stows.autoDisableFingerDrawingWhenStylusDetected.value) {
         stows.editorFingerDrawing.value = false;
       }
       widget.onDrawStart(start);

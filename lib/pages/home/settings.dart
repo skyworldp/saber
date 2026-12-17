@@ -3,11 +3,13 @@ import 'dart:io';
 import 'package:collapsible/collapsible.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/navbar/responsive_navbar.dart';
 import 'package:saber/components/settings/app_info.dart';
+import 'package:saber/components/settings/macos_stylus_settings.dart';
 import 'package:saber/components/settings/nextcloud_profile.dart';
 import 'package:saber/components/settings/settings_button.dart';
 import 'package:saber/components/settings/settings_color.dart';
@@ -143,6 +145,8 @@ class _SettingsPageState extends State<SettingsPage> {
     platform = Theme.of(context).platform;
     final cupertino = platform.isCupertino;
 
+    final macStylus = !kIsWeb && Platform.isMacOS;
+    final scrollBehavior = ScrollConfiguration.of(context);
     final requiresManualUpdates = FlavorConfig.appStore.isEmpty;
 
     final materialIcon = switch (defaultTargetPlatform) {
@@ -152,6 +156,15 @@ class _SettingsPageState extends State<SettingsPage> {
 
     return Scaffold(
       body: CustomScrollView(
+        scrollBehavior: macStylus
+            ? scrollBehavior.copyWith(
+                dragDevices: {
+                  ...scrollBehavior.dragDevices,
+                  PointerDeviceKind.mouse,
+                  PointerDeviceKind.touch,
+                },
+              )
+            : null,
         slivers: [
           SliverPadding(
             padding: const .only(bottom: 8),
@@ -189,6 +202,7 @@ class _SettingsPageState extends State<SettingsPage> {
           SliverSafeArea(
             sliver: SliverList.list(
               children: [
+                if (macStylus) const MacosStylusSettings(),
                 const NextcloudProfile(),
                 const Padding(padding: .all(8), child: AppInfo()),
                 SettingsSubtitle(subtitle: t.settings.prefCategories.general),
@@ -343,32 +357,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
 
                 SettingsSubtitle(subtitle: t.settings.prefCategories.writing),
-                if (!kIsWeb && Platform.isMacOS) ...[
-                  SettingsSwitch(
-                    title: 'Hard-press to erase',
-                    subtitle: 'Press firmly for 40 ms to erase until pen lift.',
-                    icon: FontAwesomeIcons.eraser,
-                    pref: stows.hardPressErase,
-                  ),
-                  ValueListenableBuilder(
-                    valueListenable: stows.hardPressThreshold,
-                    builder: (context, value, _) => Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Column(
-                        children: [
-                          Text('Pressure threshold · ${(value * 100).round()}%'),
-                          Slider(
-                            min: 0.55,
-                            max: 0.98,
-                            divisions: 43,
-                            value: clampDouble(value, 0.55, 0.98),
-                            onChanged: (v) => stows.hardPressThreshold.value = v,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
                 SettingsSwitch(
                   title: t.settings.prefLabels.preferGreyscale,
                   subtitle: t.settings.prefDescriptions.preferGreyscale,
@@ -398,6 +386,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     return SettingsSwitch(
                       title: t.settings.prefLabels.hideFingerDrawingToggle,
                       subtitle: () {
+                        if (macStylus) return '仅影响工具栏按钮，不影响上方的手指绘图设置';
                         if (!stows.hideFingerDrawingToggle.value) {
                           return t
                               .settings
@@ -423,27 +412,29 @@ class _SettingsPageState extends State<SettingsPage> {
                     );
                   },
                 ),
-                ValueListenableBuilder(
-                  valueListenable: stows.hideFingerDrawingToggle,
-                  builder: (context, hideFingerDrawing, _) {
-                    return Collapsible(
-                      collapsed: hideFingerDrawing,
-                      axis: .vertical,
-                      child: SettingsSwitch(
-                        title: t
-                            .settings
-                            .prefLabels
-                            .autoDisableFingerDrawingWhenStylusDetected,
-                        subtitle: t
-                            .settings
-                            .prefDescriptions
-                            .autoDisableFingerDrawingWhenStylusDetected,
-                        icon: CupertinoIcons.pencil,
-                        pref: stows.autoDisableFingerDrawingWhenStylusDetected,
-                      ),
-                    );
-                  },
-                ),
+                if (!macStylus)
+                  ValueListenableBuilder(
+                    valueListenable: stows.hideFingerDrawingToggle,
+                    builder: (context, hideFingerDrawing, _) {
+                      return Collapsible(
+                        collapsed: hideFingerDrawing,
+                        axis: .vertical,
+                        child: SettingsSwitch(
+                          title: t
+                              .settings
+                              .prefLabels
+                              .autoDisableFingerDrawingWhenStylusDetected,
+                          subtitle: t
+                              .settings
+                              .prefDescriptions
+                              .autoDisableFingerDrawingWhenStylusDetected,
+                          icon: CupertinoIcons.pencil,
+                          pref:
+                              stows.autoDisableFingerDrawingWhenStylusDetected,
+                        ),
+                      );
+                    },
+                  ),
 
                 SettingsSubtitle(subtitle: t.settings.prefCategories.editor),
                 SettingsSelection(
