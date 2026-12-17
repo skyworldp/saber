@@ -1,0 +1,95 @@
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+
+bool get usesMacStylus => !kIsWeb && Platform.isMacOS;
+
+PointerDeviceKind classifyTabletTool(String? tool) => switch (tool) {
+  'eraser' => .invertedStylus,
+  'pen' => .stylus,
+  _ => .mouse,
+};
+
+/// A single ordered stream replaces the corresponding AppKit mouse events.
+/// Negative IDs keep these contacts separate from engine-assigned pointers.
+class MacosStylus {
+  static const _channel = EventChannel('saber/macos_stylus');
+
+  static void start() {
+    if (!usesMacStylus) return;
+    final bridge = MacosStylus();
+    _channel.receiveBroadcastStream().listen((dynamic data) {
+      final event = bridge.decode(data as Map<dynamic, dynamic>);
+      if (event != null) GestureBinding.instance.handlePointerEvent(event);
+    });
+  }
+
+  int _pointer = -100;
+  PointerDownEvent? _down;
+  Offset _last = Offset.zero;
+
+  PointerEvent? decode(Map<dynamic, dynamic> sample) {
+    final phase = sample['phase'];
+    final down = _down;
+    if (phase == 'cancel') {
+      if (down == null) return null;
+      _down = null;
+      return PointerCancelEvent(
+        pointer: down.pointer,
+        device: down.device,
+        kind: down.kind,
+        position: _last,
+      );
+    }
+    if (phase != 'down' && phase != 'move' && phase != 'up') return null;
+    final kind = down?.kind ?? classifyTabletTool(sample['tool'] as String?);
+    if (kind == .mouse) return null;
+    double read(String key) => (sample[key] as num).toDouble();
+    final time = Duration(microseconds: (read('time') * 1e6).round());
+    final position = Offset(read('x'), read('y'));
+    final pressure = read('pressure').clamp(0.0, 1.0);
+    final tilt = Offset(read('tiltX'), read('tiltY'));
+    final angle = math.asin(tilt.distance.clamp(0.0, 1.0));
+    if (phase == 'down') {
+      if (down != null) return null;
+      _last = position;
+      return _down = PointerDownEvent(
+        pointer: --_pointer,
+        device: -100,
+        kind: kind,
+        timeStamp: time,
+        position: position,
+        pressure: pressure,
+        tilt: angle,
+      );
+    }
+    if (down == null) return null;
+    if (phase == 'up') {
+      _down = null;
+      return PointerUpEvent(
+        pointer: down.pointer,
+        device: down.device,
+        kind: kind,
+        timeStamp: time,
+        position: position,
+        pressure: pressure,
+      );
+    }
+    final delta = position - _last;
+    _last = position;
+    return PointerMoveEvent(
+      pointer: down.pointer,
+      device: down.device,
+      kind: kind,
+      timeStamp: time,
+      position: position,
+      delta: delta,
+      buttons: kPrimaryButton,
+      pressure: pressure,
+      tilt: angle,
+    );
+  }
+}
