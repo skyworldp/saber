@@ -41,6 +41,7 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/stylus/hard_press.dart';
+import 'package:saber/data/stylus/ink.dart';
 import 'package:saber/data/stylus/macos_stylus.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser.dart';
@@ -521,6 +522,20 @@ class EditorState extends State<Editor> {
   int? dragPageIndex;
   PointerDeviceKind? currentPointerKind;
   double? currentPressure;
+
+  bool get _macInk =>
+      usesMacStylus &&
+      currentPointerKind == .stylus &&
+      (currentTool.toolId == .fountainPen || currentTool.toolId == .ballpointPen);
+
+  double? get _inkPressure {
+    final raw = currentPressure;
+    if (raw == null || !_macInk || currentTool.toolId != .fountainPen) {
+      return raw;
+    }
+    return fountainInkPressure(raw);
+  }
+
   bool isDrawGesture(ScaleStartDetails details) {
     if (coreInfo.readOnly) return false;
 
@@ -637,14 +652,20 @@ class EditorState extends State<Editor> {
         position,
         page,
         dragPageIndex!,
-        currentPressure,
+        _inkPressure,
       );
+      // Tune only the new stroke's copy, including for existing preferences.
+      if (_macInk) {
+        final options = Pen.currentStroke!.options;
+        options.streamline = penStreamline(options.streamline);
+      }
       if (usesMacStylus &&
           currentPointerKind == .stylus &&
           currentTool is! ShapePen &&
           stows.hardPressErase.value) {
         final start = details.sourceTimeStamp ?? Duration.zero;
         _hardPress = HardPress(
+          holdResets: MacosStylus.holdResets,
           threshold: stows.hardPressThreshold.value,
           started: start,
           onErase: _beginErasing,
@@ -694,7 +715,9 @@ class EditorState extends State<Editor> {
       _updateEraserRing(details.focalPoint);
       _eraseAt(position);
     } else if (currentTool is Pen) {
-      (currentTool as Pen).onDragUpdate(position, currentPressure);
+      // Stationary pressure has already reached HardPress above.
+      if (_macInk && offset == Offset.zero) return;
+      (currentTool as Pen).onDragUpdate(position, _inkPressure);
       page.redrawStrokes();
     } else if (currentTool is Select) {
       final select = currentTool as Select;

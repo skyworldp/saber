@@ -29,6 +29,8 @@ class CanvasPainter extends CustomPainter {
     required this.pageIndex,
     required this.totalPages,
     required this.currentScale,
+    required this.devicePixelRatio,
+    required this.separateInk,
     required this.defaultTextStyle,
   });
 
@@ -43,6 +45,8 @@ class CanvasPainter extends CustomPainter {
   final int pageIndex;
   final int totalPages;
   final double currentScale;
+  final double devicePixelRatio;
+  final bool separateInk;
   final TextStyle defaultTextStyle;
 
   @override
@@ -52,6 +56,10 @@ class CanvasPainter extends CustomPainter {
     _drawHighlighterStrokes(canvas, canvasRect);
     _drawNonHighlighterStrokes(canvas);
     for (final stroke in laserStrokes) _drawLaserStroke(canvas, stroke);
+    if (!separateInk) _drawOverlay(canvas, size);
+  }
+
+  void _drawOverlay(Canvas canvas, Size size) {
     _drawCurrentStroke(canvas);
     _drawDetectedShape(canvas);
     _drawSelection(canvas);
@@ -74,7 +82,8 @@ class CanvasPainter extends CustomPainter {
         showPageIndicator != oldDelegate.showPageIndicator ||
         pageIndex != oldDelegate.pageIndex ||
         totalPages != oldDelegate.totalPages ||
-        currentScale != oldDelegate.currentScale;
+        currentScale != oldDelegate.currentScale ||
+        devicePixelRatio != oldDelegate.devicePixelRatio;
   }
 
   void _drawHighlighterStrokes(Canvas canvas, Rect canvasRect) {
@@ -294,8 +303,28 @@ class CanvasPainter extends CustomPainter {
       currentScale >= _zoomThreshold && (strokeSize * currentScale) >= 3;
 
   static const _zoomThreshold = 0.9;
-  Path _selectPath(Stroke stroke) => switch (currentScale) {
-    < _zoomThreshold => stroke.lowQualityPath,
-    _ => stroke.highQualityPath,
-  };
+  Path _selectPath(Stroke stroke) {
+    // Don't discard up to three in four samples while the display still
+    // resolves the full fountain pen outline.
+    final scale = stroke.toolId == .fountainPen
+        ? currentScale * devicePixelRatio
+        : currentScale;
+    return scale < _zoomThreshold
+        ? stroke.lowQualityPath
+        : stroke.highQualityPath;
+  }
+}
+
+/// Keep live ink above the page and below the selection and page number.
+class LiveInkPainter extends CustomPainter {
+  new(this.pagePainter, {super.repaint});
+
+  final CanvasPainter pagePainter;
+
+  @override
+  void paint(Canvas canvas, Size size) =>
+      pagePainter._drawOverlay(canvas, size);
+
+  @override
+  bool shouldRepaint(LiveInkPainter oldDelegate) => true;
 }

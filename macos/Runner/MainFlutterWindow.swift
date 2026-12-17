@@ -93,6 +93,7 @@ private final class ErhaiStylusHidReader {
       me.tip = false
       me.rawPressure = 0
       me.pressure = 0
+      me.onHidReport?()
     }, ctx)
 
     IOHIDManagerScheduleWithRunLoop(mgr, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
@@ -160,6 +161,49 @@ private final class ErhaiStylusHidReader {
   }
 }
 
+// Keep this timing policy independent of AppKit so it can be replayed in tests.
+struct HidPressureGate {
+  private var contactDownUptime = 0.0
+  private var lastDragUptime = 0.0
+  private var lastUpdateUptime = 0.0
+  private var mayBeHolding = false
+
+  mutating func down(at now: Double) {
+    contactDownUptime = now
+    lastDragUptime = now
+    lastUpdateUptime = now
+    mayBeHolding = false
+  }
+
+  mutating func forwarded(_ pressure: Double) {
+    mayBeHolding = pressure >= 0.55  // Minimum configurable erase threshold.
+  }
+
+  // A drop below the reporting floor must still disarm the 40 ms timer.
+  // Send a single control signal, never a pointer event or a new ink point.
+  mutating func shouldReset(at now: Double, pressure: Double) -> Bool {
+    guard mayBeHolding, pressure < 0.45, now <= contactDownUptime + 0.55 else {
+      return false
+    }
+    mayBeHolding = false
+    return true
+  }
+
+  mutating func drag(at now: Double) {
+    lastDragUptime = now
+  }
+
+  mutating func shouldSend(at now: Double, pressure: Double) -> Bool {
+    guard pressure >= 0.45, now <= contactDownUptime + 0.55,
+          now >= lastDragUptime + 0.025, now >= lastUpdateUptime + 0.025 else {
+      return false
+    }
+    lastUpdateUptime = now
+    forwarded(pressure)
+    return true
+  }
+}
+
 // Replace only stylus contacts destined for the Flutter view. Combines standard
 // AppKit tablet events with direct ErhaiStylusHID IOHIDManager telemetry so
 // stylus strokes carry real 14-bit hardware pressure while finger touches stay
@@ -174,6 +218,9 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
   private var contact: Int?
   private var contactViaHid = false
   private var lastViewPoint: CGPoint = .zero
+  private var pressureGate = HidPressureGate()
+  private var lastHidInRange = false
+  private var lastHidTip = false
   private var mouseDown = false
   private var stylusCursorHidden = false
 
@@ -235,9 +282,18 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
   // Push stationary pressure updates while an active HID stylus stroke is in
   // progress so stationary hard-press triggers even without cursor movement.
   private func handleHidUpdate() {
-    syncCursorForHid()
+    if hid.inRange != lastHidInRange || hid.tip != lastHidTip {
+      lastHidInRange = hid.inRange
+      lastHidTip = hid.tip
+      syncCursorForHid()
+    }
     guard let sink = sink, contact != nil, contactViaHid, hid.tip else { return }
-    let now = ProcessInfo.processInfo.systemUptime
+    let now = hid.lastReportUptime
+    if pressureGate.shouldReset(at: now, pressure: hid.pressure) {
+      sink(["phase": "resetHold", "time": now])
+      return
+    }
+    guard pressureGate.shouldSend(at: now, pressure: hid.pressure) else { return }
     let tool = hid.isEraser ? "eraser" : "pen"
     sink(["phase": "move", "tool": tool,
           "x": lastViewPoint.x, "y": lastViewPoint.y,
@@ -264,6 +320,8 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
     if let monitor = monitor { NSEvent.removeMonitor(monitor) }
     monitor = nil
     hid.stop()
+    lastHidInRange = false
+    lastHidTip = false
     setStylusCursorHidden(false)
     mouseDown = false
     contact = nil
@@ -331,6 +389,7 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
       cancelContact()
       contact = devId
       contactViaHid = hidActive
+      pressureGate.down(at: now)
       lastViewPoint = CGPoint(x: viewX, y: viewY)
       phase = "down"
     case .leftMouseUp, .leftMouseDragged:
@@ -339,10 +398,12 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
         return event
       }
       guard contact != nil, point || contactViaHid || event.type == .leftMouseUp else { return event }
+      if event.type == .leftMouseDragged { pressureGate.drag(at: now) }
       lastViewPoint = CGPoint(x: viewX, y: viewY)
       phase = event.type == .leftMouseUp ? "up" : "move"
     case .tabletPoint, .mouseMoved:
-      guard appkitPoint else { return event }
+      // HID contacts already receive positions from leftMouseDragged.
+      guard appkitPoint, !contactViaHid else { return event }
       lastViewPoint = CGPoint(x: viewX, y: viewY)
       phase = contact == nil ? "hover" : "move"
     default: return event
@@ -364,6 +425,7 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
     let tool: String
     if hidActive || contactViaHid {
       pressure = phase == "up" ? 0.0 : hid.pressure
+      if contactViaHid { pressureGate.forwarded(pressure) }
       tiltX = hid.tiltX
       tiltY = hid.tiltY
       tool = hid.isEraser ? "eraser" : "pen"

@@ -7,8 +7,12 @@ class HardPress {
     required this.threshold,
     required this.started,
     required this.onErase,
-  });
+    Stream<Duration>? holdResets,
+  }) {
+    _resets = holdResets?.listen((time) => sample(time, null));
+  }
 
+  StreamSubscription<Duration>? _resets;
   static const hold = Duration(milliseconds: 40);
   static const stubWindow = Duration(milliseconds: 250);
   static const triggerWindow = Duration(milliseconds: 500);
@@ -54,6 +58,8 @@ class HardPress {
 
   void end() {
     _finished = true;
+    _resets?.cancel();
+    _resets = null;
     _timer?.cancel();
   }
 }

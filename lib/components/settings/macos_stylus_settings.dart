@@ -102,6 +102,7 @@ class _StylusTesterState extends State<StylusTester> {
     };
     if (event.kind == PointerDeviceKind.stylus && widget.enabled) {
       press = HardPress(
+        holdResets: MacosStylus.holdResets,
         threshold: widget.threshold,
         started: event.timeStamp,
         onErase: (_) => setState(() => erased = true),

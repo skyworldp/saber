@@ -10,6 +10,7 @@ import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/extensions/color_extensions.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/stylus/macos_stylus.dart';
 import 'package:saber/data/tools/select.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:sbn/canvas_background_pattern.dart';
@@ -112,7 +113,31 @@ class _InnerCanvasState extends State<InnerCanvas> {
           )
         : null;
 
-    return RepaintBoundary(
+    final tool = widget.currentStroke?.toolId;
+    final separateInk =
+        usesMacStylus &&
+        (tool == .fountainPen || tool == .ballpointPen) &&
+        page.laserStrokes.isEmpty;
+    final painter = CanvasPainter(
+      repaint: separateInk ? null : widget.redrawPageListenable,
+      invert: invert,
+      strokes: page.strokes,
+      laserStrokes: page.laserStrokes,
+      currentStroke: widget.currentStroke,
+      currentSelection: widget.currentSelection,
+      primaryColor: primaryColor,
+      page: page,
+      showPageIndicator: widget.showPageIndicator,
+      pageIndex: widget.pageIndex,
+      totalPages: widget.coreInfo.pages.length,
+      currentScale: widget.currentScale,
+      devicePixelRatio: usesMacStylus
+          ? MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0
+          : 1.0,
+      separateInk: separateInk,
+      defaultTextStyle: theme.textTheme.bodyMedium!,
+    );
+    final paper = RepaintBoundary(
       child: CustomPaint(
         painter: CanvasBackgroundPainter(
           invert: invert,
@@ -135,21 +160,7 @@ class _InnerCanvasState extends State<InnerCanvas> {
           primaryColor: primaryColor,
           secondaryColor: secondaryColor,
         ),
-        foregroundPainter: CanvasPainter(
-          repaint: widget.redrawPageListenable,
-          invert: invert,
-          strokes: page.strokes,
-          laserStrokes: page.laserStrokes,
-          currentStroke: widget.currentStroke,
-          currentSelection: widget.currentSelection,
-          primaryColor: primaryColor,
-          page: page,
-          showPageIndicator: widget.showPageIndicator,
-          pageIndex: widget.pageIndex,
-          totalPages: widget.coreInfo.pages.length,
-          currentScale: widget.currentScale,
-          defaultTextStyle: theme.textTheme.bodyMedium!,
-        ),
+        foregroundPainter: painter,
         isComplex: true,
         willChange: true,
         child: SizedBox(
@@ -195,6 +206,17 @@ class _InnerCanvasState extends State<InnerCanvas> {
             ),
           ),
         ),
+      ),
+    );
+    if (!usesMacStylus) return paper;
+    // Keep the widget tree stable across down/up so text and images retain state.
+    return RepaintBoundary(
+      child: CustomPaint(
+        foregroundPainter: separateInk
+            ? LiveInkPainter(painter, repaint: widget.redrawPageListenable)
+            : null,
+        willChange: separateInk,
+        child: paper,
       ),
     );
   }

@@ -18,6 +18,8 @@ PointerDeviceKind classifyTabletTool(String? tool) => switch (tool) {
 /// Negative IDs keep these contacts separate from engine-assigned pointers.
 class MacosStylus {
   static const _channel = EventChannel('saber/macos_stylus');
+  static final _holdResets = StreamController<Duration>.broadcast(sync: true);
+  static Stream<Duration> get holdResets => _holdResets.stream;
 
   /// Last routed contact sample, including lift or cancellation.
   static PointerEvent? get latest => _latest;
@@ -70,6 +72,12 @@ class MacosStylus {
   PointerEvent? decode(Map<dynamic, dynamic> sample) {
     final phase = sample['phase'];
     final down = _down;
+    if (phase == 'resetHold' && down != null) {
+      _holdResets.add(
+        Duration(microseconds: ((sample['time'] as num) * 1e6).round()),
+      );
+      return null;
+    }
     if (phase == 'cancel') {
       if (down == null) return null;
       _down = null;
