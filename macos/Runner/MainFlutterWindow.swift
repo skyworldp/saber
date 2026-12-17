@@ -219,10 +219,7 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
   private var contactViaHid = false
   private var lastViewPoint: CGPoint = .zero
   private var pressureGate = HidPressureGate()
-  private var lastHidInRange = false
-  private var lastHidTip = false
   private var mouseDown = false
-  private var stylusCursorHidden = false
 
   init(controller: FlutterViewController) {
     view = controller.view
@@ -242,30 +239,6 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
     cancelContact()
     mouseDown = false
     tools.removeAll()
-    setStylusCursorHidden(false)
-  }
-
-  private func setStylusCursorHidden(_ hide: Bool) {
-    guard hide != stylusCursorHidden else { return }
-    stylusCursorHidden = hide
-    if hide {
-      NSCursor.hide()
-    } else {
-      NSCursor.unhide()
-    }
-  }
-
-  private func syncCursorForHid() {
-    guard let view = view, let window = view.window, window.isKeyWindow else {
-      setStylusCursorHidden(false)
-      return
-    }
-    if hid.inRange || hid.tip {
-      let loc = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-      setStylusCursorHidden(view.bounds.contains(loc))
-    } else {
-      setStylusCursorHidden(false)
-    }
   }
 
   private func cancelContact() {
@@ -282,11 +255,6 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
   // Push stationary pressure updates while an active HID stylus stroke is in
   // progress so stationary hard-press triggers even without cursor movement.
   private func handleHidUpdate() {
-    if hid.inRange != lastHidInRange || hid.tip != lastHidTip {
-      lastHidInRange = hid.inRange
-      lastHidTip = hid.tip
-      syncCursorForHid()
-    }
     guard let sink = sink, contact != nil, contactViaHid, hid.tip else { return }
     let now = hid.lastReportUptime
     if pressureGate.shouldReset(at: now, pressure: hid.pressure) {
@@ -320,9 +288,6 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
     if let monitor = monitor { NSEvent.removeMonitor(monitor) }
     monitor = nil
     hid.stop()
-    lastHidInRange = false
-    lastHidTip = false
-    setStylusCursorHidden(false)
     mouseDown = false
     contact = nil
     contactViaHid = false
@@ -363,14 +328,6 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
     let appkitPoint = event.type == .tabletPoint || event.subtype == .tabletPoint
     let point = appkitPoint || hidActive
     let location = view.convert(event.locationInWindow, from: nil)
-    let insideView = view.bounds.contains(location)
-    if point && insideView {
-      setStylusCursorHidden(true)
-    } else if !point && (event.type == .mouseMoved || event.type == .leftMouseDown) {
-      setStylusCursorHidden(false)
-    } else if !insideView {
-      setStylusCursorHidden(false)
-    }
     let viewX = location.x - view.bounds.minX
     let viewY = view.isFlipped ? location.y - view.bounds.minY : view.bounds.maxY - location.y
     let phase: String
@@ -386,6 +343,16 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
       let devId = hidActive ? -1 : Int(event.deviceID)
       guard view.bounds.contains(location),
             tools[devId] != "cursor" else { return event }
+      // Sync Flutter MouseTracker at the touchdown point so MouseRegion cursor
+      // hiding applies immediately even when jumping straight from a toolbar.
+      if let hover = NSEvent.mouseEvent(
+        with: .mouseMoved, location: event.locationInWindow,
+        modifierFlags: event.modifierFlags, timestamp: event.timestamp,
+        windowNumber: event.windowNumber, context: nil,
+        eventNumber: 0, clickCount: 0, pressure: 0
+      ) {
+        view.mouseMoved(with: hover)
+      }
       cancelContact()
       contact = devId
       contactViaHid = hidActive

@@ -29,6 +29,10 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Editor(path: '/tablet')));
     await tester.pump();
     final editor = tester.state<EditorState>(find.byType(Editor));
+    final canvasCursor = tester
+        .widgetList<MouseRegion>(find.byType(MouseRegion))
+        .any((r) => r.cursor == SystemMouseCursors.none);
+    expect(canvasCursor, isTrue);
     final page = editor.coreInfo.pages.first;
     final center = tester.getCenter(find.byType(Editor));
     final tool = editor.currentTool;
