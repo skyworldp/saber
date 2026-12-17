@@ -7,17 +7,19 @@ class HardPress {
     required this.threshold,
     required this.started,
     required this.onErase,
+    this.hold = defaultHold,
     Stream<Duration>? holdResets,
   }) {
     _resets = holdResets?.listen((time) => sample(time, null));
   }
 
   StreamSubscription<Duration>? _resets;
-  static const hold = Duration(milliseconds: 40);
-  static const stubWindow = Duration(milliseconds: 250);
-  static const triggerWindow = Duration(milliseconds: 500);
+  static const defaultHold = Duration(milliseconds: 500);
+  static const startWindow = Duration(milliseconds: 500);
+  static const maxStartDistance = 24.0;
   final double threshold;
   final Duration started;
+  final Duration hold;
   final void Function(bool discardStub) onErase;
   Duration? _aboveSince;
   Timer? _timer;
@@ -27,19 +29,19 @@ class HardPress {
   void sample(Duration time, double? pressure, {double distance = 0}) {
     if (_finished) return;
     _distance += distance;
-    if (time - started > triggerWindow) {
+    if (_distance > maxStartDistance) {
       end();
       return;
     }
     if (pressure == null || pressure < threshold) {
       _aboveSince = null;
       _timer?.cancel();
+      if (time - started > startWindow) end();
       return;
     }
     final since = _aboveSince;
     if (since == null) {
-      final remaining = triggerWindow - (time - started);
-      if (remaining < hold) {
+      if (time - started > startWindow) {
         end();
         return;
       }
@@ -53,7 +55,7 @@ class HardPress {
   void _trigger(Duration time) {
     if (_finished) return;
     end();
-    onErase(time - started <= stubWindow || _distance <= 8);
+    onErase(_distance <= maxStartDistance);
   }
 
   void end() {

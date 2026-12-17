@@ -25,6 +25,7 @@ void main() {
     stows.autoDisableFingerDrawingWhenStylusDetected.value = true;
     stows.hardPressErase.value = true;
     stows.hardPressThreshold.value = 0.85;
+    stows.hardPressHoldMs.value = 500;
     await tester.pumpWidget(MaterialApp(home: Editor(path: '/tablet')));
     await tester.pump();
     final editor = tester.state<EditorState>(find.byType(Editor));
@@ -79,13 +80,13 @@ void main() {
     overlay.pagePainter.addListener(onPaper);
     overlay.addListener(onInk);
     send('move', 0.8);
-    await tester.pump(const Duration(milliseconds: 45));
+    await tester.pump(const Duration(milliseconds: 510));
     expect(editor.currentPressure, 0.8);
     expect(Pen.currentStroke, same(live));
     expect(live.highQualityPath, same(path));
     send('move', 0.9);
     expect(bridge.decode({'phase': 'resetHold', 'time': time + 0.005}), isNull);
-    await tester.pump(const Duration(milliseconds: 45));
+    await tester.pump(const Duration(milliseconds: 510));
     expect(Pen.currentStroke, same(live));
     expect(live.highQualityPath, same(path));
     expect(inkUpdates, 0);
@@ -107,7 +108,9 @@ void main() {
     expect(stroke.points.last.pressure, closeTo(0.5512, 0.001));
     expect(stows.editorFingerDrawing.value, isFalse);
     send('down', 0.9);
-    await tester.pump(const Duration(milliseconds: 45));
+    await tester.pump(const Duration(milliseconds: 499));
+    expect(page.strokes, hasLength(1));
+    await tester.pump(const Duration(milliseconds: 1));
     send('move', 0.1, dx: 4);
     send('cancel', 0);
     expect(page.strokes, isEmpty);

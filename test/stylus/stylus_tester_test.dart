@@ -19,7 +19,7 @@ void main() {
         pressure: 0.87,
       ),
     );
-    await tester.pump(const Duration(milliseconds: 39));
+    await tester.pump(const Duration(milliseconds: 499));
     expect(find.text('Stylus (笔) · 87%'), findsOneWidget);
     expect(find.text('已触发重压擦除!'), findsNothing);
     await tester.pump(const Duration(milliseconds: 1));

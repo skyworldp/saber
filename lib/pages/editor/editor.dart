@@ -667,6 +667,9 @@ class EditorState extends State<Editor> {
         _hardPress = HardPress(
           holdResets: MacosStylus.holdResets,
           threshold: stows.hardPressThreshold.value,
+          hold: Duration(
+            milliseconds: stows.hardPressHoldMs.value.clamp(100, 800),
+          ),
           started: start,
           onErase: _beginErasing,
         )..sample(start, currentPressure);

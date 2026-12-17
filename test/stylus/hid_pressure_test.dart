@@ -29,8 +29,10 @@ precondition(gate.shouldReset(at: 1.055, pressure: 0.2))
 precondition(!gate.shouldReset(at: 1.059, pressure: 0.2))
 gate.drag(at: 1.10)
 precondition(!gate.shouldSend(at: 1.124, pressure: 1))
-precondition(gate.shouldSend(at: 1.55, pressure: 1))
-precondition(!gate.shouldSend(at: 1.58, pressure: 1))
+precondition(gate.shouldSend(at: 2.35, pressure: 1))
+precondition(gate.shouldReset(at: 2.38, pressure: 0.2))
+precondition(gate.shouldSend(at: 2.40, pressure: 1))
+precondition(!gate.shouldSend(at: 2.43, pressure: 1))
 ''');
     await process.stdin.close();
     final errors = process.stderr.transform(systemEncoding.decoder).join();

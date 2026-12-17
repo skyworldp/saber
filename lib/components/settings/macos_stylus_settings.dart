@@ -25,7 +25,7 @@ class MacosStylusSettings extends StatelessWidget {
         ),
         SettingsSwitch(
           title: '用力按压变橡皮擦 / Hard-press to erase',
-          subtitle: '持续重压 40 ms 后切换为橡皮擦，抬笔恢复',
+          subtitle: '落笔 0.5s 内原地持续重压达到设定时长后切橡皮，快写不误触',
           icon: Icons.edit,
           pref: stows.hardPressErase,
         ),
@@ -34,23 +34,43 @@ class MacosStylusSettings extends StatelessWidget {
           builder: (context, value, _) {
             final threshold = clampDouble(value, 0.55, 0.98);
             final label = '${(threshold * 100).round()}%';
-            return Column(
-              children: [
-                Text('重压擦除阈值 / Pressure threshold · $label'),
-                Slider(
-                  min: 0.55,
-                  max: 0.98,
-                  divisions: 43,
-                  value: threshold,
-                  label: label,
-                  onChanged: (v) => stows.hardPressThreshold.value = v,
-                ),
-                ValueListenableBuilder(
-                  valueListenable: stows.hardPressErase,
-                  builder: (context, enabled, _) =>
-                      StylusTester(threshold: threshold, enabled: enabled),
-                ),
-              ],
+            return ValueListenableBuilder(
+              valueListenable: stows.hardPressHoldMs,
+              builder: (context, rawHoldMs, _) {
+                final holdMs = rawHoldMs.clamp(100, 800);
+                final holdLabel = '$holdMs ms';
+                return Column(
+                  children: [
+                    Text('重压擦除阈值 / Pressure threshold · $label'),
+                    Slider(
+                      min: 0.55,
+                      max: 0.98,
+                      divisions: 43,
+                      value: threshold,
+                      label: label,
+                      onChanged: (v) => stows.hardPressThreshold.value = v,
+                    ),
+                    Text('重压持续时长 / Hold duration · $holdLabel'),
+                    Slider(
+                      min: 100,
+                      max: 800,
+                      divisions: 14,
+                      value: holdMs.toDouble(),
+                      label: holdLabel,
+                      onChanged: (v) =>
+                          stows.hardPressHoldMs.value = v.round(),
+                    ),
+                    ValueListenableBuilder(
+                      valueListenable: stows.hardPressErase,
+                      builder: (context, enabled, _) => StylusTester(
+                        threshold: threshold,
+                        hold: Duration(milliseconds: holdMs),
+                        enabled: enabled,
+                      ),
+                    ),
+                  ],
+                );
+              },
             );
           },
         ),
@@ -76,10 +96,12 @@ class StylusTester extends StatefulWidget {
     super.key,
     required this.threshold,
     required this.enabled,
+    this.hold = HardPress.defaultHold,
   });
 
   final double threshold;
   final bool enabled;
+  final Duration hold;
 
   @override
   State<StylusTester> createState() => _StylusTesterState();
@@ -104,6 +126,7 @@ class _StylusTesterState extends State<StylusTester> {
       press = HardPress(
         holdResets: MacosStylus.holdResets,
         threshold: widget.threshold,
+        hold: widget.hold,
         started: event.timeStamp,
         onErase: (_) => setState(() => erased = true),
       );

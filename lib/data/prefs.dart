@@ -205,6 +205,11 @@ class Stows {
     0.85,
     volatile: !_isOnMainIsolate,
   );
+  final hardPressHoldMs = PlainStow<int>(
+    'hardPressHoldMs',
+    500,
+    volatile: !_isOnMainIsolate,
+  );
 
   final hideFingerDrawingToggle = PlainStow(
     'hideFingerDrawingToggle',

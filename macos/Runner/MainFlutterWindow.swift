@@ -179,10 +179,10 @@ struct HidPressureGate {
     mayBeHolding = pressure >= 0.55  // Minimum configurable erase threshold.
   }
 
-  // A drop below the reporting floor must still disarm the 40 ms timer.
+  // A drop below the reporting floor must still disarm the hold timer.
   // Send a single control signal, never a pointer event or a new ink point.
   mutating func shouldReset(at now: Double, pressure: Double) -> Bool {
-    guard mayBeHolding, pressure < 0.45, now <= contactDownUptime + 0.55 else {
+    guard mayBeHolding, pressure < 0.45, now <= contactDownUptime + 1.40 else {
       return false
     }
     mayBeHolding = false
@@ -194,7 +194,7 @@ struct HidPressureGate {
   }
 
   mutating func shouldSend(at now: Double, pressure: Double) -> Bool {
-    guard pressure >= 0.45, now <= contactDownUptime + 0.55,
+    guard pressure >= 0.45, now <= contactDownUptime + 1.40,
           now >= lastDragUptime + 0.025, now >= lastUpdateUptime + 0.025 else {
       return false
     }
