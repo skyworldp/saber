@@ -81,7 +81,10 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
       let tool: String
       switch event.pointingDeviceType {
       case .eraser: tool = "eraser"
-      case .cursor: tool = "cursor"
+      case .cursor:
+        // Mouse-subtype proximity can come from a trackpad sharing the pen ID.
+        guard event.type == .tabletProximity else { return event }
+        tool = "cursor"
       default: tool = "pen"
       }
       if event.isEnteringProximity {
@@ -105,6 +108,8 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
         mouseDown = true
         return event
       }
+      // A trackpad release outside this window may never reach the monitor.
+      mouseDown = false
       guard view.bounds.contains(location),
             tools[Int(event.deviceID)] != "cursor" else { return event }
       cancelContact()

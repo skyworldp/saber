@@ -18,6 +18,10 @@ PointerDeviceKind classifyTabletTool(String? tool) => switch (tool) {
 class MacosStylus {
   static const _channel = EventChannel('saber/macos_stylus');
 
+  /// Last routed contact sample, including lift or cancellation.
+  static PointerEvent? get latest => _latest;
+  static PointerEvent? _latest;
+
   static bool _started = false;
 
   @visibleForTesting
@@ -29,7 +33,9 @@ class MacosStylus {
     final bridge = MacosStylus();
     _channel.receiveBroadcastStream().listen((dynamic data) {
       final event = bridge.decode(data as Map<dynamic, dynamic>);
-      if (event != null) GestureBinding.instance.handlePointerEvent(event);
+      if (event == null) return;
+      _latest = event;
+      GestureBinding.instance.handlePointerEvent(event);
     });
   }
 
