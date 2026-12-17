@@ -1,0 +1,63 @@
+name: Saber macOS ARM64
+
+on:
+  push:
+    branches: [macos-touch-stylus]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: adil192/setup-flutter-submodule@v3
+        with:
+          flutter-path: submodules/flutter
+
+      - name: Check runner and pinned SDK
+        run: |
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD:submodules/flutter)" = "$(git -C submodules/flutter rev-parse HEAD)"
+          flutter --version
+          xcodebuild -version
+
+      - run: flutter pub get
+      - run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
+      - run: flutter test --no-pub test/stylus test/stylus_test.dart test/tools_eraser_test.dart
+
+      - name: Build release without a signing identity
+        run: |
+          cat > "$RUNNER_TEMP/arm64.xcconfig" <<'EOF'
+          ARCHS = arm64
+          CODE_SIGNING_ALLOWED = NO
+          CODE_SIGNING_REQUIRED = NO
+          EOF
+          export XCODE_XCCONFIG_FILE="$RUNNER_TEMP/arm64.xcconfig"
+          flutter build macos --release --no-pub
+
+      - name: Package and verify disk image
+        run: |
+          stage="$RUNNER_TEMP/Saber"
+          mkdir -p "$stage"
+          app="$stage/Saber.app"
+          ditto build/macos/Build/Products/Release/Saber.app "$app"
+          test "$(lipo -archs "$app/Contents/MacOS/Saber")" = arm64
+          # Apple Silicon requires a local signature. No developer identity is used.
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          ln -s /Applications "$stage/Applications"
+          hdiutil create -volname Saber -srcfolder "$stage" -format UDZO Saber-macos-arm64.dmg
+          hdiutil verify Saber-macos-arm64.dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Saber-macos-arm64
+          path: Saber-macos-arm64.dmg
+          if-no-files-found: error
