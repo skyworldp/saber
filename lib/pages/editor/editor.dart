@@ -40,6 +40,7 @@ import 'package:saber/data/extensions/matrix4_extensions.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/stylus/hard_press.dart';
 import 'package:saber/data/stylus/macos_stylus.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser.dart';
@@ -567,26 +568,70 @@ class EditorState extends State<Editor> {
 
   static const changePageThreshold = 50.0;
 
+  HardPress? _hardPress;
+  Eraser? _temporaryEraser;
+  Stroke? _leadIn;
+  Offset _penPosition = Offset.zero;
+
+  // The selected tool and its persisted preference remain untouched.
+  void _beginErasing(bool discardStub) {
+    final pen = currentTool;
+    if (!mounted || dragPageIndex == null || pen is! Pen) return;
+    final ink = pen.onDragEnd();
+    final page = coreInfo.pages[dragPageIndex!];
+    if (!discardStub && ink != null && !ink.isEmpty) {
+      _leadIn = ink;
+      createPage(ink.pageIndex);
+      page.insertStroke(ink);
+      history.recordChange(HistoricAdd(strokes: [ink], images: []));
+    }
+    _temporaryEraser = Eraser();
+    _eraseAt(_penPosition);
+    setState(() {});
+  }
+
+  void _eraseAt(Offset position) {
+    final page = coreInfo.pages[dragPageIndex!];
+    final eraser = _temporaryEraser ?? (currentTool as Eraser);
+    for (final stroke in eraser.checkForOverlappingStrokes(
+      position,
+      page.strokes,
+      exclude: _leadIn,
+    )) {
+      page.strokes.remove(stroke);
+    }
+    page.redrawStrokes();
+  }
+
   void onDrawStart(ScaleStartDetails details) {
     final page = coreInfo.pages[dragPageIndex!];
     final position = page.renderBox!.globalToLocal(details.focalPoint);
     history.canRedo = false;
 
-    if (currentTool is Pen) {
+    _penPosition = position;
+    if (usesMacStylus && currentPointerKind == .invertedStylus) {
+      _temporaryEraser = Eraser();
+    }
+    if (_temporaryEraser != null || currentTool is Eraser) {
+      _eraseAt(position);
+    } else if (currentTool is Pen) {
       (currentTool as Pen).onDragStart(
         position,
         page,
         dragPageIndex!,
         currentPressure,
       );
-    } else if (currentTool is Eraser) {
-      for (final stroke in (currentTool as Eraser).checkForOverlappingStrokes(
-        position,
-        page.strokes,
-      )) {
-        page.strokes.remove(stroke);
+      if (usesMacStylus &&
+          currentPointerKind == .stylus &&
+          currentTool is! ShapePen &&
+          stows.hardPressErase.value) {
+        final start = details.sourceTimeStamp ?? Duration.zero;
+        _hardPress = HardPress(
+          threshold: stows.hardPressThreshold.value,
+          started: start,
+          onErase: _beginErasing,
+        )..sample(start, currentPressure);
       }
-      removeExcessPages();
     } else if (currentTool is Select) {
       final select = currentTool as Select;
       if (select.doneSelecting &&
@@ -620,18 +665,17 @@ class EditorState extends State<Editor> {
     Offset position = page.renderBox!.globalToLocal(details.focalPoint);
     Offset offset = position - previousPosition;
 
-    if (currentTool is Pen) {
+    _penPosition = position;
+    _hardPress?.sample(
+      details.sourceTimeStamp ?? Duration.zero,
+      currentPressure,
+      distance: offset.distance,
+    );
+    if (_temporaryEraser != null || currentTool is Eraser) {
+      _eraseAt(position);
+    } else if (currentTool is Pen) {
       (currentTool as Pen).onDragUpdate(position, currentPressure);
       page.redrawStrokes();
-    } else if (currentTool is Eraser) {
-      for (final stroke in (currentTool as Eraser).checkForOverlappingStrokes(
-        position,
-        page.strokes,
-      )) {
-        page.strokes.remove(stroke);
-      }
-      page.redrawStrokes();
-      removeExcessPages();
     } else if (currentTool is Select) {
       final select = currentTool as Select;
       if (select.doneSelecting) {
@@ -765,13 +809,29 @@ class EditorState extends State<Editor> {
   }
 
   void onDrawEnd(ScaleEndDetails details) {
+    _hardPress?.end();
+    _hardPress = null;
+    _leadIn = null;
+    final temporary = _temporaryEraser;
+    _temporaryEraser = null;
     if (dragPageIndex == null) {
       return;
     }
     final page = coreInfo.pages[dragPageIndex!];
     bool shouldSave = true;
     setState(() {
-      if (currentTool is Pen) {
+      if (temporary != null || currentTool is Eraser) {
+        final erased = (temporary ?? (currentTool as Eraser)).onDragEnd();
+        if (temporary == null &&
+            (stylusButtonWasPressed || stows.disableEraserAfterUse.value)) {
+          stylusButtonWasPressed = false;
+          currentTool = _lastNonEraserTool;
+        }
+        if (erased.isEmpty) return;
+        history.recordChange(HistoricDelete(strokes: erased, images: []));
+        // Keep the gesture's page alive until the final scrub sample.
+        removeExcessPages();
+      } else if (currentTool is Pen) {
         final newStroke = (currentTool as Pen).onDragEnd();
         if (newStroke == null) return;
         if (newStroke.isEmpty) return;
@@ -785,15 +845,6 @@ class EditorState extends State<Editor> {
         createPage(newStroke.pageIndex);
         page.insertStroke(newStroke);
         history.recordChange(HistoricAdd(strokes: [newStroke], images: []));
-      } else if (currentTool is Eraser) {
-        final erased = (currentTool as Eraser).onDragEnd();
-        if (stylusButtonWasPressed || stows.disableEraserAfterUse.value) {
-          // restore previous tool
-          stylusButtonWasPressed = false;
-          currentTool = _lastNonEraserTool;
-        }
-        if (erased.isEmpty) return;
-        history.recordChange(HistoricDelete(strokes: erased, images: []));
       } else if (currentTool is Select) {
         if (moveOffset == .zero) return;
         final select = currentTool as Select;
@@ -2148,6 +2199,7 @@ class EditorState extends State<Editor> {
 
   @override
   void dispose() {
+    _hardPress?.end();
     unawaited(_cleanUpAsync());
 
     DynamicMaterialApp.removeFullscreenListener(_setState);

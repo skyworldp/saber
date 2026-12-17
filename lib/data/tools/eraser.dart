@@ -23,11 +23,14 @@ class Eraser extends Tool {
   /// Returns any [strokes] that are close to the given [eraserPos].
   List<Stroke> checkForOverlappingStrokes(
     Offset eraserPos,
-    List<Stroke> strokes,
-  ) {
+    List<Stroke> strokes, {
+    Stroke? exclude,
+  }) {
     final List<Stroke> overlapping = [];
     for (int i = 0; i < strokes.length; i++) {
       final stroke = strokes[i];
+      // A pressure transition starts exactly at the end of the new ink.
+      if (identical(stroke, exclude)) continue;
       if (_shouldStrokeBeErased(eraserPos, stroke, sqrSize)) {
         overlapping.add(stroke);
         _erased.add(stroke);

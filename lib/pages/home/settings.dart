@@ -343,6 +343,32 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
 
                 SettingsSubtitle(subtitle: t.settings.prefCategories.writing),
+                if (!kIsWeb && Platform.isMacOS) ...[
+                  SettingsSwitch(
+                    title: 'Hard-press to erase',
+                    subtitle: 'Press firmly for 40 ms to erase until pen lift.',
+                    icon: FontAwesomeIcons.eraser,
+                    pref: stows.hardPressErase,
+                  ),
+                  ValueListenableBuilder(
+                    valueListenable: stows.hardPressThreshold,
+                    builder: (context, value, _) => Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Column(
+                        children: [
+                          Text('Pressure threshold · ${(value * 100).round()}%'),
+                          Slider(
+                            min: 0.55,
+                            max: 0.98,
+                            divisions: 43,
+                            value: value.clamp(0.55, 0.98),
+                            onChanged: (v) => stows.hardPressThreshold.value = v,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 SettingsSwitch(
                   title: t.settings.prefLabels.preferGreyscale,
                   subtitle: t.settings.prefDescriptions.preferGreyscale,

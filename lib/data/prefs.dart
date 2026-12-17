@@ -195,6 +195,17 @@ class Stows {
     false,
     volatile: !_isOnMainIsolate,
   );
+  final hardPressErase = PlainStow(
+    'hardPressErase',
+    !kIsWeb && Platform.isMacOS,
+    volatile: !_isOnMainIsolate,
+  );
+  final hardPressThreshold = PlainStow<double>(
+    'hardPressThreshold',
+    0.85,
+    volatile: !_isOnMainIsolate,
+  );
+
   final hideFingerDrawingToggle = PlainStow(
     'hideFingerDrawingToggle',
     false,
