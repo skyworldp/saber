@@ -21,6 +21,7 @@ class MainFlutterWindow: NSWindow {
 // position and pressure together avoids racing the engine's lossy mouse packet.
 private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
   private weak var view: NSView?
+  private var channel: FlutterEventChannel?
   private var monitor: Any?
   private var sink: FlutterEventSink?
   private var tools: [Int: String] = [:]
@@ -30,9 +31,11 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
   init(controller: FlutterViewController) {
     view = controller.view
     super.init()
-    FlutterEventChannel(name: "saber/macos_stylus",
-                        binaryMessenger: controller.engine.binaryMessenger)
-      .setStreamHandler(self)
+    let eventChannel = FlutterEventChannel(
+      name: "saber/macos_stylus",
+      binaryMessenger: controller.engine.binaryMessenger)
+    eventChannel.setStreamHandler(self)
+    channel = eventChannel
     NotificationCenter.default.addObserver(
       self, selector: #selector(resigned(_:)),
       name: NSWindow.didResignKeyNotification, object: controller.view.window)
@@ -52,6 +55,7 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
   func onListen(withArguments arguments: Any?,
                 eventSink events: @escaping FlutterEventSink) -> FlutterError? {
     sink = events
+    events(["phase": "diag", "info": "bridge ready"])
     monitor = NSEvent.addLocalMonitorForEvents(matching: [
       .leftMouseDown, .leftMouseDragged, .leftMouseUp, .mouseMoved,
       .tabletPoint, .tabletProximity
@@ -104,6 +108,8 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
     let phase: String
     switch event.type {
     case .leftMouseDown:
+      sink(["phase": "diag",
+            "info": "down t=\(event.type.rawValue) sub=\(event.subtype.rawValue) p=\(Int((event.pressure * 100).rounded()))% pt=\(point ? 1 : 0) tools=\(tools.count)"])
       if !point {
         mouseDown = true
         return event

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -21,8 +22,10 @@ class MacosStylus {
   /// Last routed contact sample, including lift or cancellation.
   static PointerEvent? get latest => _latest;
   static PointerEvent? _latest;
+  static final ValueNotifier<String> diag = ValueNotifier<String>('idle');
 
   static bool _started = false;
+  static StreamSubscription<dynamic>? _sub;
 
   @visibleForTesting
   static set debugEnabled(bool enabled) => _started = enabled;
@@ -31,12 +34,33 @@ class MacosStylus {
     if (kIsWeb || !Platform.isMacOS || _started) return;
     _started = true;
     final bridge = MacosStylus();
-    _channel.receiveBroadcastStream().listen((dynamic data) {
-      final event = bridge.decode(data as Map<dynamic, dynamic>);
-      if (event == null) return;
-      _latest = event;
-      GestureBinding.instance.handlePointerEvent(event);
-    });
+    _attach(bridge, 0);
+  }
+
+  static void _attach(MacosStylus bridge, int attempt) {
+    _sub?.cancel();
+    _sub = _channel.receiveBroadcastStream().listen(
+      (dynamic data) {
+        final map = data as Map<dynamic, dynamic>;
+        if (map['phase'] == 'diag') {
+          diag.value = map['info'] as String? ?? 'connected';
+          return;
+        }
+        final event = bridge.decode(map);
+        if (event == null) return;
+        _latest = event;
+        GestureBinding.instance.handlePointerEvent(event);
+      },
+      onError: (Object error) {
+        diag.value = 'retry ${attempt + 1}: $error';
+        if (attempt < 10) {
+          Timer(
+            const Duration(milliseconds: 250),
+            () => _attach(bridge, attempt + 1),
+          );
+        }
+      },
+    );
   }
 
   int _pointer = -100;

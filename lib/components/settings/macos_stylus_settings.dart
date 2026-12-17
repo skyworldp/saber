@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/settings/settings_switch.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/stylus/hard_press.dart';
+import 'package:saber/data/stylus/macos_stylus.dart';
 
 class MacosStylusSettings extends StatelessWidget {
   const MacosStylusSettings({super.key});
@@ -179,6 +180,16 @@ class _StylusTesterState extends State<StylusTester> {
                     child: Container(width: 3, height: 18, color: colors.error),
                   ),
                 ],
+              ),
+            ),
+            ValueListenableBuilder<String>(
+              valueListenable: MacosStylus.diag,
+              builder: (context, info, _) => Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Bridge: $info',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
             ),
           ],
