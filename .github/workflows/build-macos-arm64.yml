@@ -1,4 +1,4 @@
-name: Saber macOS ARM64
+name: Saber Stylus macOS ARM64
 
 on:
   push:
@@ -51,20 +51,25 @@ jobs:
 
       - name: Package and verify disk image
         run: |
-          stage="$RUNNER_TEMP/Saber"
+          product="Saber Stylus"
+          stage="$RUNNER_TEMP/$product"
           mkdir -p "$stage"
-          app="$stage/Saber.app"
-          ditto build/macos/Build/Products/Release/Saber.app "$app"
-          test "$(lipo -archs "$app/Contents/MacOS/Saber")" = arm64
+          app="$stage/$product.app"
+          ditto "build/macos/Build/Products/Release/$product.app" "$app"
+          plist="$app/Contents/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = com.skyworldp.saber.stylus
+          test "$(plutil -extract CFBundleDisplayName raw "$plist")" = "$product"
+          test "$(plutil -extract CFBundleExecutable raw "$plist")" = "$product"
+          test "$(lipo -archs "$app/Contents/MacOS/$product")" = arm64
           # Apple Silicon requires a local signature. No developer identity is used.
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
           ln -s /Applications "$stage/Applications"
-          hdiutil create -volname Saber -srcfolder "$stage" -format UDZO Saber-macos-arm64.dmg
-          hdiutil verify Saber-macos-arm64.dmg
+          hdiutil create -volname "$product" -srcfolder "$stage" -format UDZO Saber-Stylus-macos-arm64.dmg
+          hdiutil verify Saber-Stylus-macos-arm64.dmg
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Saber-macos-arm64
-          path: Saber-macos-arm64.dmg
+          name: Saber-Stylus-macos-arm64
+          path: Saber-Stylus-macos-arm64.dmg
           if-no-files-found: error
