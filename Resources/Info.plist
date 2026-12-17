@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>zh_CN</string>
+    <key>CFBundleDisplayName</key>
+    <string>ErhaiPenBLE</string>
+    <key>CFBundleExecutable</key>
+    <string>ErhaiPenBLE</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.skyworldp.erhaipenble</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>ErhaiPenBLE</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>ErhaiPenBLE 需要蓝牙权限以自动连接并激活一加/OPPO 原厂手写笔（120Hz 唤醒与离仓保活）。</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+</dict>
+</plist>

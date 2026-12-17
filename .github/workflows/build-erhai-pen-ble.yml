@@ -1,0 +1,48 @@
+name: ErhaiPenBLE macOS ARM64
+
+on:
+  push:
+    branches: [erhai-pen-ble]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile ErhaiPenBLE arm64
+        run: |
+          swiftc --version
+          mkdir -p build/ErhaiPenBLE.app/Contents/MacOS
+          cp Resources/Info.plist build/ErhaiPenBLE.app/Contents/Info.plist
+          swiftc -O \
+            -target arm64-apple-macos14.0 \
+            -framework AppKit \
+            -framework CoreBluetooth \
+            -framework Foundation \
+            -framework IOKit \
+            Sources/main.swift \
+            -o build/ErhaiPenBLE.app/Contents/MacOS/ErhaiPenBLE
+          test "$(lipo -archs build/ErhaiPenBLE.app/Contents/MacOS/ErhaiPenBLE)" = arm64
+          codesign --force --deep --sign - build/ErhaiPenBLE.app
+          codesign --verify --deep --strict build/ErhaiPenBLE.app
+
+      - name: Package DMG
+        run: |
+          stage="$RUNNER_TEMP/ErhaiPenBLE"
+          mkdir -p "$stage"
+          ditto build/ErhaiPenBLE.app "$stage/ErhaiPenBLE.app"
+          ln -s /Applications "$stage/Applications"
+          hdiutil create -volname ErhaiPenBLE -srcfolder "$stage" -format UDZO ErhaiPenBLE-macos-arm64.dmg
+          hdiutil verify ErhaiPenBLE-macos-arm64.dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ErhaiPenBLE-macos-arm64
+          path: ErhaiPenBLE-macos-arm64.dmg
+          if-no-files-found: error
