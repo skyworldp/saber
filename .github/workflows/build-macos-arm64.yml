@@ -17,6 +17,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # The Runner includes an Icon Composer AppIcon.icon resource.
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
       - uses: adil192/setup-flutter-submodule@v3
         with:
           flutter-path: submodules/flutter
