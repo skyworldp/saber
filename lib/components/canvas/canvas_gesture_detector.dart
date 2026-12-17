@@ -13,6 +13,7 @@ import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/extensions/change_notifier_extensions.dart';
 import 'package:saber/data/extensions/matrix4_extensions.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/stylus/macos_stylus.dart';
 import 'package:saber/pages/editor/editor.dart';
 import 'package:vector_math/vector_math_64.dart';
 
@@ -406,10 +407,44 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
         transformation;
   }
 
+  int? _penPointer;
+
+  // Keep the pen independent of the viewer's finger/trackpad scale recognizer.
+  // In particular a stationary down can start a pressure hold immediately.
+  void _macPenEvent(PointerEvent event) {
+    if (event is PointerDownEvent && _penPointer == null) {
+      widget.updatePointerData(event.kind, event.pressure);
+      final start = ScaleStartDetails(
+        focalPoint: event.position,
+        pointerCount: 1,
+        sourceTimeStamp: event.timeStamp,
+      );
+      if (!widget.isDrawGesture(start)) return;
+      _penPointer = event.pointer;
+      if (stows.autoDisableFingerDrawingWhenStylusDetected.value &&
+          !stows.hideFingerDrawingToggle.value) {
+        stows.editorFingerDrawing.value = false;
+      }
+      widget.onDrawStart(start);
+    } else if (event is PointerMoveEvent && event.pointer == _penPointer) {
+      widget.updatePointerData(event.kind, event.pressure);
+      widget.onDrawUpdate(ScaleUpdateDetails(
+        focalPoint: event.position,
+        focalPointDelta: event.delta,
+        pointerCount: 1,
+        sourceTimeStamp: event.timeStamp,
+      ));
+    }
+  }
+
   void _listenerPointerEvent(PointerEvent event) {
     final isStylus =
         event.kind == PointerDeviceKind.stylus ||
         event.kind == PointerDeviceKind.invertedStylus;
+    if (usesMacStylus) {
+      if (isStylus) return _macPenEvent(event);
+      if (_penPointer != null) return;
+    }
     if (isStylus && event is PointerDownEvent) {
       _detectStylusButton(event);
     }
@@ -465,6 +500,19 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   }
 
   void _listenerPointerUpEvent(PointerEvent event) {
+    if (usesMacStylus && (event.kind == .stylus || event.kind == .invertedStylus)) {
+      if (event.pointer != _penPointer) {
+        if (_penPointer == null) widget.updatePointerData(.mouse, null);
+        return;
+      }
+      _penPointer = null;
+      final end = ScaleEndDetails();
+      widget.onDrawEnd(end);
+      widget.onInteractionEnd?.call(end);
+      widget.updatePointerData(.mouse, null);
+      return;
+    }
+    if (_penPointer != null) return;
     widget.updatePointerData(event.kind, null);
     if (stylusButtonWasPressed) {
       stylusButtonWasPressed = false;
@@ -482,6 +530,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
           onPointerDown: _listenerPointerEvent,
           onPointerMove: _listenerPointerEvent,
           onPointerUp: _listenerPointerUpEvent,
+          onPointerCancel: _listenerPointerUpEvent,
           onPointerHover: _listenerPointerHoverEvent,
           child: GestureDetector(
             child: LayoutBuilder(
@@ -506,7 +555,8 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
 
                   transformationController: widget._transformationController,
 
-                  isDrawGesture: widget.isDrawGesture,
+                  isDrawGesture: (details) =>
+                      _penPointer == null && widget.isDrawGesture(details),
                   onInteractionEnd: widget.onInteractionEnd,
                   onDrawStart: widget.onDrawStart,
                   onDrawUpdate: widget.onDrawUpdate,

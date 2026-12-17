@@ -17,6 +17,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/stylus/macos_stylus.dart';
 import 'package:vector_math/vector_math_64.dart' show Matrix4, Quad, Vector3;
 
 typedef InteractiveCanvasViewerWidgetBuilder = Widget Function(
@@ -722,7 +723,7 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
 
   // Handle the start of a gesture. All of pan, scale, and rotate are handled
   // with GestureDetector's scale gesture.
-  void _onScaleStart(ScaleStartDetails details) {
+  void _stopInertia() {
     if (_controller.isAnimating) {
       _controller.stop();
       _controller.reset();
@@ -735,7 +736,10 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
       _scaleAnimation?.removeListener(_handleScaleAnimation);
       _scaleAnimation = null;
     }
+  }
 
+  void _onScaleStart(ScaleStartDetails details) {
+    _stopInertia();
     _gestureType = null;
     _currentAxis = null;
     _scaleStart = _transformer.value.getMaxScaleOnAxis();
@@ -1114,9 +1118,17 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
     return Listener(
       key: _parentKey,
       onPointerSignal: _receivedPointerSignal,
+      onPointerDown: usesMacStylus ? (_) => _stopInertia() : null,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque, // Necessary when panning off screen.
         onScaleEnd: _onScaleEnd,
+        // CanvasGestureDetector handles macOS pen contacts without drag slop.
+        supportedDevices: usesMacStylus
+            ? {
+                for (final kind in PointerDeviceKind.values)
+                  if (kind != .stylus && kind != .invertedStylus) kind,
+              }
+            : null,
         onScaleStart: _onScaleStart,
         onScaleUpdate: _onScaleUpdate,
         trackpadScrollCausesScale: widget.trackpadScrollCausesScale,
