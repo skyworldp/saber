@@ -10,17 +10,19 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      # The Runner includes an Icon Composer AppIcon.icon resource.
-      - uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: latest-stable
+      # The Runner includes a macOS 26 Icon Composer AppIcon.icon resource.
+      - name: Initialize Xcode
+        run: |
+          xcode-select -p
+          xcodebuild -version
+          xcodebuild -runFirstLaunch
 
       - uses: adil192/setup-flutter-submodule@v3
         with:
