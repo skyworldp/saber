@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
-bool get usesMacStylus => !kIsWeb && Platform.isMacOS;
+bool get usesMacStylus => MacosStylus._started;
 
 PointerDeviceKind classifyTabletTool(String? tool) => switch (tool) {
   'eraser' => .invertedStylus,
@@ -18,8 +18,14 @@ PointerDeviceKind classifyTabletTool(String? tool) => switch (tool) {
 class MacosStylus {
   static const _channel = EventChannel('saber/macos_stylus');
 
+  static bool _started = false;
+
+  @visibleForTesting
+  static set debugEnabled(bool enabled) => _started = enabled;
+
   static void start() {
-    if (!usesMacStylus) return;
+    if (kIsWeb || !Platform.isMacOS || _started) return;
+    _started = true;
     final bridge = MacosStylus();
     _channel.receiveBroadcastStream().listen((dynamic data) {
       final event = bridge.decode(data as Map<dynamic, dynamic>);
@@ -50,7 +56,7 @@ class MacosStylus {
     double read(String key) => (sample[key] as num).toDouble();
     final time = Duration(microseconds: (read('time') * 1e6).round());
     final position = Offset(read('x'), read('y'));
-    final pressure = read('pressure').clamp(0.0, 1.0);
+    final pressure = clampDouble(read('pressure'), 0.0, 1.0);
     final tilt = Offset(read('tiltX'), read('tiltY'));
     final angle = math.asin(tilt.distance.clamp(0.0, 1.0));
     if (phase == 'down') {

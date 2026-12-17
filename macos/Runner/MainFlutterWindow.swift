@@ -25,6 +25,7 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
   private var sink: FlutterEventSink?
   private var tools: [Int: String] = [:]
   private var contact: Int?
+  private var mouseDown = false
 
   init(controller: FlutterViewController) {
     view = controller.view
@@ -39,6 +40,7 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
 
   @objc private func resigned(_ notification: Notification) {
     cancelContact()
+    mouseDown = false
     tools.removeAll()
   }
 
@@ -63,6 +65,7 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
   func onCancel(withArguments arguments: Any?) -> FlutterError? {
     if let monitor = monitor { NSEvent.removeMonitor(monitor) }
     monitor = nil
+    mouseDown = false
     contact = nil
     tools.removeAll()
     sink = nil
@@ -98,14 +101,22 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
     let phase: String
     switch event.type {
     case .leftMouseDown:
-      guard point, view.bounds.contains(location),
+      if !point {
+        mouseDown = true
+        return event
+      }
+      guard view.bounds.contains(location),
             tools[Int(event.deviceID)] != "cursor" else { return event }
       cancelContact()
       contact = Int(event.deviceID)
       phase = "down"
     case .leftMouseUp, .leftMouseDragged:
       // Some drivers drop the tablet subtype on release.
-      guard contact != nil else { return event }
+      if !point && mouseDown {
+        if event.type == .leftMouseUp { mouseDown = false }
+        return event
+      }
+      guard contact != nil, point || event.type == .leftMouseUp else { return event }
       phase = event.type == .leftMouseUp ? "up" : "move"
     case .tabletPoint, .mouseMoved:
       guard point else { return event }
@@ -113,8 +124,8 @@ private final class MacosStylusBridge: NSObject, FlutterStreamHandler {
     default: return event
     }
 
-    let id = point ? Int(event.deviceID) : contact!
-    guard contact == nil || contact == id else { return event }
+    let device = point ? Int(event.deviceID) : contact
+    guard let id = device, contact == nil || contact == id else { return event }
     let tilt = point ? event.tilt : NSPoint.zero
     sink(["phase": phase, "tool": tools[id] ?? "pen",
           "x": location.x - view.bounds.minX,

@@ -361,7 +361,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             min: 0.55,
                             max: 0.98,
                             divisions: 43,
-                            value: value.clamp(0.55, 0.98),
+                            value: clampDouble(value, 0.55, 0.98),
                             onChanged: (v) => stows.hardPressThreshold.value = v,
                           ),
                         ],

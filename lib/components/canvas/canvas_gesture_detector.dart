@@ -416,6 +416,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
       widget.updatePointerData(event.kind, event.pressure);
       final start = ScaleStartDetails(
         focalPoint: event.position,
+        kind: event.kind,
         pointerCount: 1,
         sourceTimeStamp: event.timeStamp,
       );
@@ -428,12 +429,14 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
       widget.onDrawStart(start);
     } else if (event is PointerMoveEvent && event.pointer == _penPointer) {
       widget.updatePointerData(event.kind, event.pressure);
-      widget.onDrawUpdate(ScaleUpdateDetails(
-        focalPoint: event.position,
-        focalPointDelta: event.delta,
-        pointerCount: 1,
-        sourceTimeStamp: event.timeStamp,
-      ));
+      widget.onDrawUpdate(
+        ScaleUpdateDetails(
+          focalPoint: event.position,
+          focalPointDelta: event.delta,
+          pointerCount: 1,
+          sourceTimeStamp: event.timeStamp,
+        ),
+      );
     }
   }
 
@@ -500,7 +503,8 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   }
 
   void _listenerPointerUpEvent(PointerEvent event) {
-    if (usesMacStylus && (event.kind == .stylus || event.kind == .invertedStylus)) {
+    if (usesMacStylus &&
+        (event.kind == .stylus || event.kind == .invertedStylus)) {
       if (event.pointer != _penPointer) {
         if (_penPointer == null) widget.updatePointerData(.mouse, null);
         return;
@@ -556,7 +560,9 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
                   transformationController: widget._transformationController,
 
                   isDrawGesture: (details) =>
-                      _penPointer == null && widget.isDrawGesture(details),
+                      _penPointer == null &&
+                      (!usesMacStylus || details.kind != .trackpad) &&
+                      widget.isDrawGesture(details),
                   onInteractionEnd: widget.onInteractionEnd,
                   onDrawStart: widget.onDrawStart,
                   onDrawUpdate: widget.onDrawUpdate,
