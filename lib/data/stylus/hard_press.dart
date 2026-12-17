@@ -11,6 +11,7 @@ class HardPress {
 
   static const hold = Duration(milliseconds: 40);
   static const stubWindow = Duration(milliseconds: 250);
+  static const triggerWindow = Duration(milliseconds: 500);
   final double threshold;
   final Duration started;
   final void Function(bool discardStub) onErase;
@@ -22,6 +23,10 @@ class HardPress {
   void sample(Duration time, double? pressure, {double distance = 0}) {
     if (_finished) return;
     _distance += distance;
+    if (time - started > triggerWindow) {
+      end();
+      return;
+    }
     if (pressure == null || pressure < threshold) {
       _aboveSince = null;
       _timer?.cancel();
@@ -29,6 +34,11 @@ class HardPress {
     }
     final since = _aboveSince;
     if (since == null) {
+      final remaining = triggerWindow - (time - started);
+      if (remaining < hold) {
+        end();
+        return;
+      }
       _aboveSince = time;
       _timer = Timer(hold, () => _trigger(time + hold));
     } else if (time - since >= hold) {

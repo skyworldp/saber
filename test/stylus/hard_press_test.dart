@@ -33,10 +33,18 @@ void main() {
     expect(results, [false]);
   });
 
-  testWidgets('stationary hard press discards even a late dot', (tester) async {
-    press.sample(const Duration(seconds: 1), 0.85);
+  testWidgets('stationary hard press within 500ms discards dot', (tester) async {
+    press.sample(const Duration(milliseconds: 200), 0.85);
     await tester.pump(const Duration(milliseconds: 40));
     expect(results, [true]);
+  });
+
+  testWidgets('ignores hard press after 500ms trigger window', (tester) async {
+    press.sample(const Duration(milliseconds: 200), 0.4, distance: 30);
+    press.sample(const Duration(milliseconds: 501), 1.0, distance: 20);
+    press.sample(const Duration(milliseconds: 560), 1.0, distance: 5);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(results, isEmpty);
   });
 
   testWidgets('lift or cancel disarms a pending hold', (tester) async {

@@ -572,6 +572,21 @@ class EditorState extends State<Editor> {
   Eraser? _temporaryEraser;
   Stroke? _leadIn;
   Offset _penPosition = Offset.zero;
+  Offset _lastFocalPoint = Offset.zero;
+  final GlobalKey _eraserOverlayKey = GlobalKey();
+  final ValueNotifier<Offset?> _eraserRingGlobal = ValueNotifier<Offset?>(null);
+  final ValueNotifier<double> _eraserRingRadius = ValueNotifier<double>(14.0);
+
+  void _updateEraserRing(Offset? globalFocal) {
+    final eraser = _temporaryEraser ?? (currentTool is Eraser ? currentTool as Eraser : null);
+    if (globalFocal == null || eraser == null) {
+      _eraserRingGlobal.value = null;
+      return;
+    }
+    final scale = _transformationController.value.getMaxScaleOnAxis();
+    _eraserRingRadius.value = (eraser.size * scale).clamp(10.0, 48.0);
+    _eraserRingGlobal.value = globalFocal;
+  }
 
   // The selected tool and its persisted preference remain untouched.
   void _beginErasing(bool discardStub) {
@@ -586,6 +601,7 @@ class EditorState extends State<Editor> {
       history.recordChange(HistoricAdd(strokes: [ink], images: []));
     }
     _temporaryEraser = Eraser();
+    _updateEraserRing(_lastFocalPoint);
     _eraseAt(_penPosition);
     setState(() {});
   }
@@ -609,10 +625,12 @@ class EditorState extends State<Editor> {
     history.canRedo = false;
 
     _penPosition = position;
+    _lastFocalPoint = details.focalPoint;
     if (usesMacStylus && currentPointerKind == .invertedStylus) {
       _temporaryEraser = Eraser();
     }
     if (_temporaryEraser != null || currentTool is Eraser) {
+      _updateEraserRing(details.focalPoint);
       _eraseAt(position);
     } else if (currentTool is Pen) {
       (currentTool as Pen).onDragStart(
@@ -666,12 +684,14 @@ class EditorState extends State<Editor> {
     Offset offset = position - previousPosition;
 
     _penPosition = position;
+    _lastFocalPoint = details.focalPoint;
     _hardPress?.sample(
       details.sourceTimeStamp ?? Duration.zero,
       currentPressure,
       distance: offset.distance,
     );
     if (_temporaryEraser != null || currentTool is Eraser) {
+      _updateEraserRing(details.focalPoint);
       _eraseAt(position);
     } else if (currentTool is Pen) {
       (currentTool as Pen).onDragUpdate(position, currentPressure);
@@ -812,6 +832,7 @@ class EditorState extends State<Editor> {
     _hardPress?.end();
     _hardPress = null;
     _leadIn = null;
+    _updateEraserRing(null);
     final temporary = _temporaryEraser;
     _temporaryEraser = null;
     if (dragPageIndex == null) {
@@ -1541,41 +1562,88 @@ class EditorState extends State<Editor> {
         stows.editorToolbarAlignment.value == .left ||
         stows.editorToolbarAlignment.value == .right;
 
-    final Widget canvas = CanvasGestureDetector(
-      key: _canvasGestureDetectorKey,
-      filePath: coreInfo.filePath,
-      isDrawGesture: isDrawGesture,
-      onInteractionEnd: onInteractionEnd,
-      onDrawStart: onDrawStart,
-      onDrawUpdate: onDrawUpdate,
-      onDrawEnd: onDrawEnd,
-      onHovering: onHovering,
-      onHoveringEnd: onHoveringEnd,
-      onStylusButtonChanged: onStylusButtonChanged,
-      updatePointerData: updatePointerData,
-      undo: undo,
-      redo: redo,
-      pages: coreInfo.pages,
-      initialPageIndex: coreInfo.initialPageIndex,
-      pageBuilder: pageBuilder,
-      isTextEditing: () => currentTool == Tool.textEditing,
-      placeholderPageBuilder: (BuildContext context, int pageIndex) {
-        return Canvas(
-          path: coreInfo.filePath,
-          page: coreInfo.pages[pageIndex],
-          pageIndex: 0,
-          textEditing: false,
-          coreInfo: EditorCoreInfo.placeholder,
-          currentStroke: null,
-          currentStrokeDetectedShape: null,
-          currentSelection: null,
-          placeholder: true,
-          setAsBackground: null,
-          currentTool: currentTool,
-          currentScale: double.minPositive,
-        );
-      },
-      transformationController: _transformationController,
+    final Widget canvas = Stack(
+      key: _eraserOverlayKey,
+      fit: StackFit.expand,
+      children: [
+        CanvasGestureDetector(
+          key: _canvasGestureDetectorKey,
+          filePath: coreInfo.filePath,
+          isDrawGesture: isDrawGesture,
+          onInteractionEnd: onInteractionEnd,
+          onDrawStart: onDrawStart,
+          onDrawUpdate: onDrawUpdate,
+          onDrawEnd: onDrawEnd,
+          onHovering: onHovering,
+          onHoveringEnd: onHoveringEnd,
+          onStylusButtonChanged: onStylusButtonChanged,
+          updatePointerData: updatePointerData,
+          undo: undo,
+          redo: redo,
+          pages: coreInfo.pages,
+          initialPageIndex: coreInfo.initialPageIndex,
+          pageBuilder: pageBuilder,
+          isTextEditing: () => currentTool == Tool.textEditing,
+          placeholderPageBuilder: (BuildContext context, int pageIndex) {
+            return Canvas(
+              path: coreInfo.filePath,
+              page: coreInfo.pages[pageIndex],
+              pageIndex: 0,
+              textEditing: false,
+              coreInfo: EditorCoreInfo.placeholder,
+              currentStroke: null,
+              currentStrokeDetectedShape: null,
+              currentSelection: null,
+              placeholder: true,
+              setAsBackground: null,
+              currentTool: currentTool,
+              currentScale: double.minPositive,
+            );
+          },
+          transformationController: _transformationController,
+        ),
+        IgnorePointer(
+          child: ValueListenableBuilder<Offset?>(
+            valueListenable: _eraserRingGlobal,
+            builder: (context, globalPos, _) {
+              if (globalPos == null) return const SizedBox.shrink();
+              final box =
+                  _eraserOverlayKey.currentContext?.findRenderObject()
+                      as RenderBox?;
+              if (box == null || !box.hasSize) return const SizedBox.shrink();
+              final local = box.globalToLocal(globalPos);
+              final radius = _eraserRingRadius.value;
+              return Stack(
+                children: [
+                  Positioned(
+                    left: local.dx - radius,
+                    top: local.dy - radius,
+                    width: radius * 2,
+                    height: radius * 2,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: colorScheme.onSurface.withValues(alpha: 0.85),
+                          width: 1.8,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: colorScheme.surface.withValues(alpha: 0.9),
+                            blurStyle: BlurStyle.outer,
+                            blurRadius: 1,
+                            spreadRadius: 0.5,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
     );
 
     final readonlyBanner = ReadOnlyBanner(
@@ -2200,6 +2268,8 @@ class EditorState extends State<Editor> {
   @override
   void dispose() {
     _hardPress?.end();
+    _eraserRingGlobal.dispose();
+    _eraserRingRadius.dispose();
     unawaited(_cleanUpAsync());
 
     DynamicMaterialApp.removeFullscreenListener(_setState);
